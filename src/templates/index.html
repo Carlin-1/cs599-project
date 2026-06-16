@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 旅行规划智能体</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --sidebar-bg: #0f172a;
+            --sidebar-hover: #1e293b;
+            --sidebar-active: rgba(59, 130, 246, 0.15);
+            --chat-bg: #f8fafc;
+            --user-msg-grad: linear-gradient(135deg, #3b82f6, #6366f1);
+            --ai-msg-bg: #ffffff;
+            --text-primary: #0f172a;
+            --text-secondary: #64748b;
+            --border: #e2e8f0;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            display: flex; height: 100vh; overflow: hidden; background: var(--chat-bg);
+        }
+
+        /* ==================== Sidebar ==================== */
+        .sidebar {
+            width: 280px; background: var(--sidebar-bg);
+            display: flex; flex-direction: column; flex-shrink: 0;
+        }
+        .sidebar-header {
+            padding: 24px 20px 20px; border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+        .brand-icon {
+            width: 42px; height: 42px;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            font-size: 22px; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+        .brand-text h1 { font-size: 16px; color: #f1f5f9; font-weight: 700; }
+        .brand-text span { font-size: 12px; color: #475569; }
+        .new-chat-btn {
+            width: 100%; padding: 11px; background: transparent;
+            border: 1px dashed rgba(255,255,255,0.15); border-radius: 10px;
+            color: #94a3b8; cursor: pointer; font-size: 14px; transition: all 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 6px;
+        }
+        .new-chat-btn:hover {
+            border-color: var(--accent); color: var(--accent);
+            background: rgba(59, 130, 246, 0.06);
+        }
+        .session-list { flex: 1; padding: 10px 12px; overflow-y: auto; }
+        .session-item {
+            padding: 11px 14px; border-radius: 10px; cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 3px; transition: all 0.15s; color: #94a3b8; font-size: 14px;
+        }
+        .session-item:hover { background: var(--sidebar-hover); color: #e2e8f0; }
+        .session-item.active { background: var(--sidebar-active); color: #60a5fa; }
+        .session-name {
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 155px;
+        }
+        .session-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s; }
+        .session-item:hover .session-actions { opacity: 1; }
+        .session-actions button {
+            background: none; border: none; color: #64748b; cursor: pointer;
+            font-size: 13px; padding: 4px 5px; border-radius: 4px; transition: all 0.15s;
+        }
+        .session-actions button:hover { color: #f1f5f9; background: rgba(255,255,255,0.08); }
+
+        /* ==================== Chat Area ==================== */
+        .chat-container {
+            flex: 1; display: flex; flex-direction: column; height: 100vh; min-width: 0;
+        }
+        .chat-header {
+            padding: 14px 28px; background: rgba(255,255,255,0.85);
+            backdrop-filter: blur(12px); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; gap: 12px;
+        }
+        .chat-header-icon {
+            width: 36px; height: 36px;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border-radius: 10px; display: flex; align-items: center; justify-content: center;
+            font-size: 16px;
+        }
+        .chat-header-text h2 { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+        .chat-header-text span { font-size: 12px; color: var(--text-secondary); }
+
+        /* ==================== Messages ==================== */
+        .chat-messages { flex: 1; padding: 20px 0; overflow-y: auto; scroll-behavior: smooth; }
+        .msg-row {
+            max-width: 820px; margin: 0 auto; padding: 0 32px;
+            animation: msgIn 0.3s ease;
+        }
+        .msg-row + .msg-row { margin-top: 20px; }
+        @keyframes msgIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        .msg-label {
+            font-size: 12px; color: var(--text-secondary); margin-bottom: 6px;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .msg-label .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .msg-label .dot.user { background: #3b82f6; }
+        .msg-label .dot.ai   { background: #8b5cf6; }
+
+        .user-bubble {
+            background: var(--user-msg-grad); color: white;
+            padding: 12px 18px; border-radius: 18px 18px 4px 18px;
+            white-space: pre-wrap; line-height: 1.6; font-size: 15px;
+            max-width: 70%; margin-left: auto;
+        }
+        .ai-bubble {
+            background: var(--ai-msg-bg); border: 1px solid var(--border);
+            padding: 16px 20px; border-radius: 18px 18px 18px 4px;
+            line-height: 1.7; font-size: 15px; color: var(--text-primary);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        }
+
+        /* Think toggle */
+        .think-toggle {
+            display: flex; align-items: center; gap: 8px;
+            padding: 8px 12px; background: #f8fafc; border-radius: 10px;
+            cursor: pointer; font-size: 13px; color: var(--text-secondary);
+            transition: all 0.15s; margin-bottom: 12px; user-select: none;
+        }
+        .think-toggle:hover { background: #f1f5f9; }
+        .think-toggle .arrow { transition: transform 0.2s; font-size: 10px; display: inline-block; }
+        .think-toggle .arrow.open { transform: rotate(180deg); }
+        .think-body { display: none; }
+        .think-body.open { display: block; }
+        .think-step {
+            color: #94a3b8; font-size: 13px; margin: 3px 0;
+            padding: 3px 0 3px 12px; border-left: 2px solid #e2e8f0; line-height: 1.5;
+        }
+
+        /* Markdown rendered content */
+        .final-content { line-height: 1.8; font-size: 15px; color: var(--text-primary); }
+        .final-content h1, .final-content h2, .final-content h3, .final-content h4 {
+            margin: 16px 0 8px; color: var(--text-primary);
+        }
+        .final-content h2 { font-size: 18px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+        .final-content h3 { font-size: 16px; }
+        .final-content h4 { font-size: 15px; }
+        .final-content ul, .final-content ol { padding-left: 20px; margin: 8px 0; }
+        .final-content li { margin: 3px 0; }
+        .final-content p { margin: 8px 0; }
+        .final-content strong { color: #1e40af; }
+        .final-content em { color: #6b7280; }
+        .final-content code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+        .final-content pre { background: #f1f5f9; padding: 12px; border-radius: 8px; overflow-x: auto; margin: 8px 0; }
+        .final-content pre code { background: none; padding: 0; }
+        .final-content blockquote {
+            border-left: 3px solid var(--accent); padding-left: 12px;
+            color: var(--text-secondary); margin: 8px 0;
+        }
+        .final-content hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+        .final-content table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+        .final-content th, .final-content td {
+            padding: 8px 12px; border: 1px solid var(--border); text-align: left; font-size: 14px;
+        }
+        .final-content th { background: #f8fafc; font-weight: 600; }
+
+        /* ==================== Welcome ==================== */
+        .welcome {
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; height: 100%; padding: 40px; text-align: center;
+        }
+        .welcome-icon {
+            width: 80px; height: 80px;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            border-radius: 24px; display: flex; align-items: center; justify-content: center;
+            font-size: 38px; margin-bottom: 24px;
+            box-shadow: 0 8px 32px rgba(59, 130, 246, 0.25);
+        }
+        .welcome h2 { font-size: 24px; color: var(--text-primary); margin-bottom: 8px; }
+        .welcome p {
+            color: var(--text-secondary); font-size: 15px;
+            margin-bottom: 36px; max-width: 420px; line-height: 1.6;
+        }
+        .suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 520px; width: 100%; }
+        .suggestion-card {
+            padding: 16px; background: white; border: 1px solid var(--border);
+            border-radius: 14px; cursor: pointer; text-align: left; transition: all 0.2s;
+        }
+        .suggestion-card:hover {
+            border-color: var(--accent);
+            box-shadow: 0 4px 16px rgba(59, 130, 246, 0.12);
+            transform: translateY(-2px);
+        }
+        .suggestion-card .icon { font-size: 22px; margin-bottom: 8px; }
+        .suggestion-card .text { font-size: 13px; color: var(--text-primary); line-height: 1.5; }
+
+        /* ==================== Input ==================== */
+        .input-area { padding: 12px 32px 24px; }
+        .input-box {
+            max-width: 820px; margin: 0 auto;
+            display: flex; gap: 10px; align-items: flex-end;
+            background: white; border: 1px solid var(--border); border-radius: 16px;
+            padding: 6px 6px 6px 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .input-box:focus-within {
+            border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+        }
+        #user-input {
+            flex: 1; border: none; resize: none; font-size: 15px; outline: none;
+            max-height: 120px; min-height: 40px; padding: 8px 0; line-height: 1.5;
+            font-family: inherit;
+        }
+        .send-btn {
+            width: 40px; height: 40px; border-radius: 12px;
+            background: var(--accent); color: white; border: none; cursor: pointer;
+            font-size: 16px; display: flex; align-items: center; justify-content: center;
+            transition: all 0.15s; flex-shrink: 0;
+        }
+        .send-btn:hover { background: var(--accent-hover); transform: scale(1.05); }
+        .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        /* ==================== Typing dots ==================== */
+        .typing { display: inline-flex; align-items: center; gap: 5px; padding: 6px 0; }
+        .typing span {
+            width: 7px; height: 7px; background: #94a3b8; border-radius: 50%;
+            animation: blink 1.4s infinite;
+        }
+        .typing span:nth-child(2) { animation-delay: 0.2s; }
+        .typing span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink {
+            0%, 60%, 100% { opacity: 0.3; }
+            30% { opacity: 1; }
+        }
+
+        /* 打字光标 */
+        .typing-cursor {
+            color: var(--accent); font-weight: 300;
+            animation: cursorBlink 0.6s infinite;
+        }
+        @keyframes cursorBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* ==================== Scrollbar ==================== */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+        .sidebar ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); }
+        .sidebar ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+    </style>
+</head>
+<body>
+
+<!-- ==================== Sidebar ==================== -->
+<div class="sidebar">
+    <div class="sidebar-header">
+        <div class="brand">
+            <div class="brand-icon">✈️</div>
+            <div class="brand-text">
+                <h1>TravelAgent</h1>
+                <span>AI 旅行规划智能体</span>
+            </div>
+        </div>
+        <button class="new-chat-btn" onclick="createNewSession()">
+            <span>＋</span> 新建对话
+        </button>
+    </div>
+    <div class="session-list" id="session-list"></div>
+</div>
+
+<!-- ==================== Chat ==================== -->
+<div class="chat-container">
+    <div class="chat-header" id="chat-header-bar" style="display:none">
+        <div class="chat-header-icon">🗺️</div>
+        <div class="chat-header-text">
+            <h2 id="chat-title">AI 旅行规划智能体</h2>
+            <span>6 个专业 Agent 协同规划你的旅行</span>
+        </div>
+    </div>
+    <div class="chat-messages" id="chat-messages">
+        <div class="welcome" id="welcome-screen">
+            <div class="welcome-icon">✈️</div>
+            <h2>想去哪里旅行？</h2>
+            <p>告诉我你的旅行需求，我将协同为你生成包含行程、美食、住宿、预算的完整攻略</p>
+            <div class="suggestions">
+                <div class="suggestion-card" onclick="useSuggestion('帮我规划一个成都3天2夜的美食之旅，预算3000元')">
+                    <div class="icon">🍜</div>
+                    <div class="text">成都 3 天 2 夜美食之旅，预算 3000 元</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('计划暑假带家人去北京玩5天，有老人和小孩，预算宽松')">
+                    <div class="icon">🏛️</div>
+                    <div class="text">暑假带家人去北京 5 天亲子游</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('从上海出发，想去丽江和大理放松7天，情侣出行')">
+                    <div class="icon">🏔️</div>
+                    <div class="text">上海出发，丽江大理 7 天情侣游</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('周末两天从广州去厦门玩，穷游学生党，预算1500')">
+                    <div class="icon">🌊</div>
+                    <div class="text">广州到厦门 2 天周末穷游</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="input-area">
+        <div class="input-box">
+            <textarea id="user-input" placeholder="描述你的旅行需求…" rows="1"></textarea>
+            <button class="send-btn" id="send-btn" onclick="sendMessage()">➤</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentSessionId = null;
+const THINK_SEP = "|||THINK|||";
+
+/* marked.js 配置 */
+if (typeof marked !== 'undefined') {
+    marked.setOptions({ breaks: true, gfm: true });
+}
+
+const userInput = document.getElementById('user-input');
+userInput.addEventListener('input', () => {
+    userInput.style.height = 'auto';
+    userInput.style.height = Math.min(userInput.scrollHeight, 120) + 'px';
+});
+userInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+
+document.addEventListener('DOMContentLoaded', async () => {
+    localStorage.removeItem('travel_ai_sessions');
+    await createNewSession();
+});
+
+/* ==================== 工具函数 ==================== */
+function esc(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+}
+
+function renderMd(text) {
+    if (typeof marked !== 'undefined') {
+        try { return marked.parse(text); } catch (_) {}
+    }
+    /* fallback: 基础 Markdown */
+    return esc(text)
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+        .replace(/^### (.*$)/gm, '<h4>$1</h4>')
+        .replace(/^## (.*$)/gm, '<h3>$1</h3>')
+        .replace(/^# (.*$)/gm, '<h2>$1</h2>')
+        .replace(/^- (.*$)/gm, '<li>$1</li>')
+        .replace(/\n/g, '<br>');
+}
+
+function hideWelcome() {
+    const w = document.getElementById('welcome-screen');
+    if (w) w.style.display = 'none';
+    document.getElementById('chat-header-bar').style.display = 'flex';
+}
+
+function useSuggestion(text) {
+    userInput.value = text;
+    sendMessage();
+}
+
+/* ==================== 打字机效果 ==================== */
+let _activeTyper = null;
+
+function typeWriter(el, text, speed) {
+    /* 如果上一条还在打，立刻打完 */
+    if (_activeTyper) _activeTyper.finish();
+    let i = 0, done = false;
+    const cursor = document.createElement('span');
+    cursor.className = 'typing-cursor';
+    cursor.textContent = '▎';
+    el.textContent = '';
+    el.appendChild(cursor);
+
+    const msgs = document.getElementById('chat-messages');
+    const timer = setInterval(() => {
+        if (i < text.length) {
+            el.insertBefore(document.createTextNode(text[i]), cursor);
+            i++;
+            msgs.scrollTop = msgs.scrollHeight;
+        } else {
+            clearInterval(timer);
+            cursor.remove();
+            done = true;
+        }
+    }, speed);
+
+    _activeTyper = {
+        finish() {
+            if (!done) {
+                clearInterval(timer);
+                el.textContent = text;
+                done = true;
+            }
+        }
+    };
+    return _activeTyper;
+}
+
+/* ==================== 渲染历史 AI 消息 ==================== */
+function renderAiMessage(content, msgBox) {
+    let thinkText = '', finalText = content;
+    if (content.includes(THINK_SEP)) {
+        const idx = content.indexOf(THINK_SEP);
+        thinkText = content.substring(0, idx);
+        finalText = content.substring(idx + THINK_SEP.length);
+    }
+
+    const row = document.createElement('div');
+    row.className = 'msg-row';
+
+    row.innerHTML = `
+        <div class="msg-label"><span class="dot ai"></span> TravelAgent</div>
+        <div class="ai-bubble">
+            <div class="think-toggle"><span class="arrow">▼</span> 查看思考过程</div>
+            <div class="think-body"></div>
+            <div class="final-content"></div>
+        </div>
+    `;
+
+    const body = row.querySelector('.think-body');
+    const toggle = row.querySelector('.think-toggle');
+    const final = row.querySelector('.final-content');
+
+    /* 填充思考步骤 */
+    if (thinkText) {
+        thinkText.split('\n').forEach(line => {
+            if (line.trim()) {
+                const s = document.createElement('div');
+                s.className = 'think-step';
+                s.textContent = line;
+                body.appendChild(s);
+            }
+        });
+    } else {
+        toggle.style.display = 'none';
+    }
+
+    toggle.onclick = () => {
+        const arrow = toggle.querySelector('.arrow');
+        body.classList.toggle('open');
+        arrow.classList.toggle('open');
+    };
+
+    final.innerHTML = renderMd(finalText);
+    msgBox.appendChild(row);
+}
+
+/* ==================== 发送消息 ==================== */
+async function sendMessage() {
+    const content = userInput.value.trim();
+    if (!content || !currentSessionId) return;
+    hideWelcome();
+    userInput.value = '';
+    userInput.style.height = 'auto';
+    document.getElementById('send-btn').disabled = true;
+
+    const msgBox = document.getElementById('chat-messages');
+
+    /* 用户气泡 */
+    const userRow = document.createElement('div');
+    userRow.className = 'msg-row';
+    userRow.innerHTML = `
+        <div class="msg-label" style="justify-content:flex-end"><span class="dot user"></span> 你</div>
+        <div class="user-bubble">${esc(content)}</div>
+    `;
+    msgBox.appendChild(userRow);
+
+    /* AI 气泡（先显示打字动画） */
+    const aiRow = document.createElement('div');
+    aiRow.className = 'msg-row';
+    aiRow.innerHTML = `
+        <div class="msg-label"><span class="dot ai"></span> TravelAgent</div>
+        <div class="ai-bubble">
+            <div class="think-toggle"><span class="arrow open">▼</span> 思考中…</div>
+            <div class="think-body open"></div>
+            <div class="typing"><span></span><span></span><span></span></div>
+            <div class="final-content"></div>
+        </div>
+    `;
+    msgBox.appendChild(aiRow);
+    msgBox.scrollTop = msgBox.scrollHeight;
+
+    const toggle  = aiRow.querySelector('.think-toggle');
+    const body    = aiRow.querySelector('.think-body');
+    const typing  = aiRow.querySelector('.typing');
+    const final   = aiRow.querySelector('.final-content');
+
+    toggle.onclick = () => {
+        const arrow = toggle.querySelector('.arrow');
+        body.classList.toggle('open');
+        arrow.classList.toggle('open');
+    };
+
+    try {
+        const resp = await fetch('/get_plan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content, session_id: currentSessionId })
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let stepCount = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const chunk = decoder.decode(value);
+            const lines = chunk.split('\n');
+
+            for (const line of lines) {
+                if (!line.startsWith('data: ')) continue;
+                const raw = line.slice(6).trim();
+                const data = raw.replace(/\\n/g, '\n');
+                if (data.startsWith('final|||')) {
+                    /* 最终结果 — 先打完正在打的字 */
+                    if (_activeTyper) _activeTyper.finish();
+                    const html = renderMd(data.slice(8));
+                    final.innerHTML = html;
+                    typing.style.display = 'none';
+                    body.classList.remove('open');
+                    toggle.querySelector('.arrow').classList.remove('open');
+                    toggle.innerHTML = `<span class="arrow">▼</span> 查看思考过程（${stepCount} 步）`;
+                } else {
+                    /* 思考步骤 — 逐字打出 */
+                    stepCount++;
+                    const s = document.createElement('div');
+                    s.className = 'think-step';
+                    body.appendChild(s);
+                    typeWriter(s, data, 25);
+                    toggle.innerHTML = `<span class="arrow open">▼</span> 思考中…（${stepCount}）`;
+                }
+                msgBox.scrollTop = msgBox.scrollHeight;
+            }
+        }
+
+        /* 完成后刷新会话名称 */
+        await switchSession(currentSessionId);
+    } catch (e) {
+        typing.style.display = 'none';
+        body.classList.remove('open');
+        final.innerHTML = '<span style="color:#ef4444">❌ 请求失败，请检查网络后重试</span>';
+    }
+    document.getElementById('send-btn').disabled = false;
+}
+
+/* ==================== 会话管理 ==================== */
+async function createNewSession() {
+    const res = await fetch('/create_session', { method: 'POST' });
+    const data = await res.json();
+    localStorage.setItem('travel_ai_sessions', JSON.stringify([data.session_id]));
+    currentSessionId = data.session_id;
+    await loadSessions();
+    await switchSession(currentSessionId);
+}
+
+async function loadSessions() {
+    const res = await fetch('/get_sessions');
+    const data = await res.json();
+    const list = document.getElementById('session-list');
+    list.innerHTML = '';
+    data.sessions.forEach(s => {
+        const item = document.createElement('div');
+        item.className = 'session-item' + (s.id === currentSessionId ? ' active' : '');
+        item.onclick = () => switchSession(s.id);
+        item.innerHTML = `
+            <div class="session-name">${esc(s.name)}</div>
+            <div class="session-actions">
+                <button onclick="renameSession('${s.id}',event)">✏️</button>
+                <button onclick="deleteSession('${s.id}',event)">🗑️</button>
+            </div>
+        `;
+        list.appendChild(item);
+    });
+}
+
+async function switchSession(sessionId) {
+    currentSessionId = sessionId;
+    const res = await fetch(`/get_session_history/${sessionId}`);
+    const data = await res.json();
+    document.getElementById('chat-title').textContent = data.name;
+
+    const msgBox = document.getElementById('chat-messages');
+    msgBox.innerHTML = '';
+
+    if (!data.history || data.history.length === 0) {
+        /* 空会话 → 显示欢迎页 */
+        msgBox.innerHTML = document.getElementById('welcome-screen')
+            ? '' : '';
+        const w = document.createElement('div');
+        w.className = 'welcome'; w.id = 'welcome-screen';
+        w.innerHTML = `
+            <div class="welcome-icon">✈️</div>
+            <h2>想去哪里旅行？</h2>
+            <p>告诉我你的旅行需求，我将协同为你生成包含行程、美食、住宿、预算的完整攻略</p>
+            <div class="suggestions">
+                <div class="suggestion-card" onclick="useSuggestion('帮我规划一个成都3天2夜的美食之旅，预算3000元')">
+                    <div class="icon">🍜</div><div class="text">成都 3 天 2 夜美食之旅，预算 3000 元</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('计划暑假带家人去北京玩5天，有老人和小孩，预算宽松')">
+                    <div class="icon">🏛️</div><div class="text">暑假带家人去北京 5 天亲子游</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('从上海出发，想去丽江和大理放松7天，情侣出行')">
+                    <div class="icon">🏔️</div><div class="text">上海出发，丽江大理 7 天情侣游</div>
+                </div>
+                <div class="suggestion-card" onclick="useSuggestion('周末两天从广州去厦门玩，穷游学生党，预算1500')">
+                    <div class="icon">🌊</div><div class="text">广州到厦门 2 天周末穷游</div>
+                </div>
+            </div>
+        `;
+        msgBox.appendChild(w);
+        document.getElementById('chat-header-bar').style.display = 'none';
+    } else {
+        hideWelcome();
+        data.history.forEach(item => {
+            if (item.type === 'user') {
+                const row = document.createElement('div');
+                row.className = 'msg-row';
+                row.innerHTML = `
+                    <div class="msg-label" style="justify-content:flex-end"><span class="dot user"></span> 你</div>
+                    <div class="user-bubble">${esc(item.content)}</div>
+                `;
+                msgBox.appendChild(row);
+            } else {
+                renderAiMessage(item.content, msgBox);
+            }
+        });
+    }
+    msgBox.scrollTop = msgBox.scrollHeight;
+    await loadSessions();
+}
+
+async function renameSession(id, e) {
+    e.stopPropagation();
+    const name = prompt('输入新名称');
+    if (name) {
+        await fetch('/rename_session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session_id: id, new_name: name })
+        });
+        await loadSessions();
+        await switchSession(currentSessionId);
+    }
+}
+
+async function deleteSession(id, e) {
+    e.stopPropagation();
+    if (confirm('确定删除此对话？')) {
+        await fetch(`/delete_session/${id}`, { method: 'DELETE' });
+        let saved = JSON.parse(localStorage.getItem('travel_ai_sessions') || '[]');
+        saved = saved.filter(i => i !== id);
+        localStorage.setItem('travel_ai_sessions', JSON.stringify(saved));
+        await loadSessions();
+        saved.length > 0 ? await switchSession(saved[0]) : await createNewSession();
+    }
+}
+</script>
+</body>
+</html>
