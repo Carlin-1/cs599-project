@@ -2,7 +2,7 @@
 
 ## 项目简介
 
-基于 LangGraph 多智能体协作的 AI 旅行规划系统。用户输入旅行需求后，6 个专业化 Agent 并行协作，自动生成包含行程、美食、住宿、交通、预算的完整旅行攻略。
+基于 LangGraph 多智能体协作的 AI 旅行规划系统。系统通过意图路由识别用户意图（新规划 / 修改已有计划 / 追问），由 9 个专业化 Agent 协作生成包含行程、美食、住宿、交通、预算的完整旅行攻略，并支持多轮对话上下文迭代优化。
 
 ## 方向
 
@@ -23,9 +23,10 @@
 |------|---------|
 | SDD 规格驱动开发 | Product Spec / Architecture Spec / API Spec（见 docs/） |
 | 工具使用 / Function Calling | 天气查询、景点搜索、预算计算（OpenAI Tool Schema 格式） |
-| 记忆机制 | 会话内对话记忆（history_ctx）+ SQLite 持久化 |
+| 记忆机制 | 会话内对话记忆（history_ctx）+ SQLite 持久化，支持多轮上下文迭代优化 |
+| 意图路由 | 根据用户输入与历史上下文分类（新规划/修改/追问），智能选择执行路径 |
 | 状态管理与多步骤推理 | LangGraph StateGraph 并行工作流 |
-| 多智能体协作 | 6 Agent 分工：解析、行程、美食、住宿、预算、汇总 |
+| 多智能体协作 | 9 Agent 分工：意图路由、需求解析、行程、美食、住宿、预算、汇总、计划修改、问题答复 |
 | 可观测性 | Agent 调用追踪 (Tracer) + 结构化日志 + /traces API |
 
 ## 目录结构
@@ -40,7 +41,7 @@ src/
 │   ├── llm.py               # LLM 统一调用封装
 │   └── observability.py     # Agent 追踪器与日志
 ├── tools/
-│   ├── agents.py            # 6 个智能体定义（含 Function Calling）
+│   ├── agents.py            # 9 个智能体定义（意图路由 + 6 规划智能体 + 修改/答复）
 │   └── function_tools.py    # 工具注册表 + 天气/景点/预算工具
 └── templates/index.html     # Web 前端界面
 docs/                        # 项目文档
@@ -79,7 +80,7 @@ python src/app.py
 
 - [x] Proposal
 - [x] MVP
-- [ ] Final
+- [x] Final
 
 ## 致谢
 
